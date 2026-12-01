@@ -1418,8 +1418,8 @@ Questa sessione (dalla PR #32 in poi), in ordine:
 48. **(12 novembre 2026)**: chiusi i 2 punti aperti dall'entry #47.
     - **Migration Supabase colazione Preferiti**: non posso eseguirla (nessuna credenziale
       Supabase in questo sandbox, nessun CLI installato — verificato esplicitamente). Ridate al
-      founder le istruzioni passo-passo (SQL Editor, SQL esatto da incollare). Stato esecuzione
-      non confermato, resta una sua azione.
+      founder le istruzioni passo-passo (SQL Editor, SQL esatto da incollare).
+      **Confermata eseguita dal founder (1 dicembre 2026)** — vedi `BACKLOG.md`. Chiuso.
     - **Ordine prezzi scenari — FIX APPLICATO** (il founder ha scelto l'opzione "mostra subito,
       riordina quando arrivano tutti e 3", preservando il progressive loading di Bug E): nuova
       `riordinaScenariPerCosto` in `menu-view.tsx`. Una volta che tutti e 3 gli scenari sono
