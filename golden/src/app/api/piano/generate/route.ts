@@ -3,8 +3,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { ProfiloPerPiano } from "@/lib/claude";
 import { leggiDispensa } from "@/lib/dispensa";
 import { calcolaFattoreCalibrazionePerProfilo } from "@/lib/calibrazione-prezzi";
-import { nomiPastiRecenti } from "@/lib/varieta-storico";
-import { leggiPreferitiPerRotazione, sceglieFavoritoScoperta, type PreferitoPerRotazione } from "@/lib/preferiti-scoperta";
 import { generaScenario, DELTA_RISPARMIO, DELTA_ABBONDANTE, type RisultatoScenario } from "@/lib/piano-scenario";
 import type { GiornoValidato } from "@/lib/piano-validazione";
 import type { GroceryList } from "@/lib/grocery";
@@ -49,7 +47,7 @@ export async function POST(request: Request) {
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select(
-      "id, restrizioni, obiettivo, preferenze, tempo_max_cucina, household_size, modalita, supermercato, budget_settimanale, obiettivi_nutrizionali",
+      "id, restrizioni, obiettivo, preferenze, tempo_max_cucina, household_size, supermercato, budget_settimanale, obiettivi_nutrizionali",
     )
     .eq("link_token", token)
     .single();
@@ -60,7 +58,6 @@ export async function POST(request: Request) {
 
   const profileId: string = profile.id;
   const supermercato = profile.supermercato;
-  const modalitaProfilo = profile.modalita as "routine" | "scoperta";
   const profiloInput: ProfiloPerPiano = {
     restrizioni: profile.restrizioni || [],
     obiettivo: profile.obiettivo,
@@ -73,70 +70,58 @@ export async function POST(request: Request) {
 
   const settimana = mondayOfThisWeek();
 
-  // Routine con un piano riusabile già generato: nessuno scenario da
-  // scegliere, si riusa direttamente come prima (nessuna chiamata AI).
-  if (profile.modalita === "routine") {
-    const { data: ultimoPiano } = await supabase
+  // Un piano riusabile già generato nelle settimane precedenti: nessuno
+  // scenario da scegliere, si riusa direttamente lo stesso (nessuna
+  // chiamata AI) — il piano si ripete di settimana in settimana finché
+  // l'utente non lo modifica.
+  const { data: ultimoPiano } = await supabase
+    .from("weekly_plans")
+    .select("meal_plan, grocery_list")
+    .eq("profile_id", profile.id)
+    .order("settimana", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const groceryListRiusabile = (ultimoPiano?.grocery_list as GroceryList | null)?.reparti;
+
+  if (ultimoPiano?.meal_plan?.giorni && groceryListRiusabile) {
+    const giorniValidati = ultimoPiano.meal_plan.giorni as GiornoValidato[];
+    const groceryList = ultimoPiano.grocery_list as GroceryList;
+
+    const { data: weeklyPlan, error: insertError } = await supabase
       .from("weekly_plans")
-      .select("meal_plan, grocery_list")
-      .eq("profile_id", profile.id)
-      .eq("modalita_usata", "routine")
-      .order("settimana", { ascending: false })
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    const groceryListRiusabile = (ultimoPiano?.grocery_list as GroceryList | null)?.reparti;
-
-    if (ultimoPiano?.meal_plan?.giorni && groceryListRiusabile) {
-      const giorniValidati = ultimoPiano.meal_plan.giorni as GiornoValidato[];
-      const groceryList = ultimoPiano.grocery_list as GroceryList;
-
-      const { data: weeklyPlan, error: insertError } = await supabase
-        .from("weekly_plans")
-        .insert({
-          profile_id: profile.id,
-          settimana,
-          meal_plan: { giorni: giorniValidati },
-          modalita_usata: profile.modalita,
-          budget_stimato: groceryList.totale_stimato,
-          grocery_list: groceryList,
-          consumi_dispensa: null,
-        })
-        .select("id, settimana")
-        .single();
-
-      if (insertError || !weeklyPlan) {
-        console.error("weekly_plans insert error:", insertError);
-        return NextResponse.json(
-          { error: "Piano generato ma non sono riuscito a salvarlo." },
-          { status: 500 },
-        );
-      }
-
-      return NextResponse.json({
-        weekly_plan_id: weeklyPlan.id,
-        settimana: weeklyPlan.settimana,
-        giorni: giorniValidati,
+      .insert({
+        profile_id: profile.id,
+        settimana,
+        meal_plan: { giorni: giorniValidati },
+        modalita_usata: "routine",
+        budget_stimato: groceryList.totale_stimato,
         grocery_list: groceryList,
-        riusato: true,
-        budget_superato: Boolean(
-          profile.budget_settimanale && groceryList.totale_stimato > profile.budget_settimanale,
-        ),
-        budget_settimanale: profile.budget_settimanale,
-      });
-    }
-  }
+        consumi_dispensa: null,
+      })
+      .select("id, settimana")
+      .single();
 
-  // Stesso Preferito (se capita) per tutti gli scenari, così il confronto
-  // varia solo per il budget — non per quale piatto preferito compare.
-  // Scelto UNA volta qui (la scelta è in parte casuale, vedi
-  // sceglieFavoritoScoperta) e riusato identico in ogni scenario, generato
-  // qui sotto o dalla route /scenario per il percorso con budget.
-  let favorito: PreferitoPerRotazione | null = null;
-  if (modalitaProfilo === "scoperta") {
-    const preferiti = await leggiPreferitiPerRotazione(supabase, profileId);
-    favorito = sceglieFavoritoScoperta(preferiti);
+    if (insertError || !weeklyPlan) {
+      console.error("weekly_plans insert error:", insertError);
+      return NextResponse.json(
+        { error: "Piano generato ma non sono riuscito a salvarlo." },
+        { status: 500 },
+      );
+    }
+
+    return NextResponse.json({
+      weekly_plan_id: weeklyPlan.id,
+      settimana: weeklyPlan.settimana,
+      giorni: giorniValidati,
+      grocery_list: groceryList,
+      riusato: true,
+      budget_superato: Boolean(
+        profile.budget_settimanale && groceryList.totale_stimato > profile.budget_settimanale,
+      ),
+      budget_settimanale: profile.budget_settimanale,
+    });
   }
 
   if (profile.budget_settimanale) {
@@ -150,7 +135,7 @@ export async function POST(request: Request) {
     // BACKLOG.md, "Bug E" — causa reale: adattaBudget scatta quasi sempre,
     // raddoppiando il tempo per scenario, non un problema di
     // parallelizzazione).
-    return NextResponse.json({ needsScenari: true, settimana, favorito });
+    return NextResponse.json({ needsScenari: true, settimana });
   }
 
   // Nessun budget dichiarato: non c'è un valore da cui calcolare i target
@@ -159,22 +144,10 @@ export async function POST(request: Request) {
   // in un'unica risposta con tutti e 3 gli scenari già pronti.
   const dispensa = await leggiDispensa(supabase, profileId);
   const fattore = await calcolaFattoreCalibrazionePerProfilo(supabase, profileId, supermercato);
-  // Solo in Scoperta: Routine ripete apposta gli stessi piatti, non deve
-  // evitarli (vedi commento su istruzioneStoricoRecente in claude.ts).
-  const nomiRecenti = modalitaProfilo === "scoperta" ? await nomiPastiRecenti(supabase, profileId) : [];
 
   let equilibrato: RisultatoScenario;
   try {
-    equilibrato = await generaScenario(
-      profiloInput,
-      modalitaProfilo,
-      dispensa,
-      fattore,
-      supermercato,
-      favorito,
-      null,
-      nomiRecenti,
-    );
+    equilibrato = await generaScenario(profiloInput, dispensa, fattore, supermercato, null);
   } catch (err) {
     console.error("generateMealPlan error (equilibrato):", err);
     return NextResponse.json({ error: "Non sono riuscito a generare il piano. Riprova." }, { status: 502 });
@@ -185,8 +158,8 @@ export async function POST(request: Request) {
   const targetAbbondante = Math.round(baseTotale * DELTA_ABBONDANTE);
 
   const [risparmioEsito, abbondanteEsito] = await Promise.allSettled([
-    generaScenario(profiloInput, modalitaProfilo, dispensa, fattore, supermercato, favorito, targetRisparmio, nomiRecenti),
-    generaScenario(profiloInput, modalitaProfilo, dispensa, fattore, supermercato, favorito, targetAbbondante, nomiRecenti),
+    generaScenario(profiloInput, dispensa, fattore, supermercato, targetRisparmio),
+    generaScenario(profiloInput, dispensa, fattore, supermercato, targetAbbondante),
   ]);
 
   if (risparmioEsito.status === "rejected") {
@@ -227,7 +200,6 @@ export async function POST(request: Request) {
     riusato: false,
     settimana,
     scenari,
-    favorito_incluso_id: favorito?.id ?? null,
     budget_settimanale: profile.budget_settimanale,
   });
 }

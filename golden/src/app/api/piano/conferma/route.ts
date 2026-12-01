@@ -4,7 +4,6 @@ import { MealPlanSchema, type ProfiloPerPiano } from "@/lib/claude";
 import { validaGiorni, type GiornoValidato } from "@/lib/piano-validazione";
 import { leggiDispensa, applicaConsumiDispensa } from "@/lib/dispensa";
 import { calcolaFattoreCalibrazionePerProfilo } from "@/lib/calibrazione-prezzi";
-import { segnaPreferitoProposto } from "@/lib/preferiti-scoperta";
 import { buildGroceryList } from "@/lib/grocery";
 
 export const maxDuration = 60;
@@ -19,7 +18,7 @@ export const maxDuration = 60;
  * caso in cui la rivalidazione di sicurezza sotto rigeneri un pasto.
  */
 export async function POST(request: Request) {
-  const { token, settimana, giorni, favorito_incluso_id } = await request.json();
+  const { token, settimana, giorni } = await request.json();
 
   if (!token || typeof token !== "string") {
     return NextResponse.json({ error: "Token mancante." }, { status: 400 });
@@ -41,7 +40,7 @@ export async function POST(request: Request) {
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select(
-      "id, restrizioni, obiettivo, preferenze, tempo_max_cucina, household_size, modalita, supermercato, budget_settimanale, obiettivi_nutrizionali",
+      "id, restrizioni, obiettivo, preferenze, tempo_max_cucina, household_size, supermercato, budget_settimanale, obiettivi_nutrizionali",
     )
     .eq("link_token", token)
     .single();
@@ -74,17 +73,13 @@ export async function POST(request: Request) {
 
   await applicaConsumiDispensa(supabase, profileId, dispensa, consumiDispensa, groceryList.rimasto, settimana);
 
-  if (favorito_incluso_id && typeof favorito_incluso_id === "string") {
-    await segnaPreferitoProposto(supabase, favorito_incluso_id);
-  }
-
   const { data: weeklyPlan, error: insertError } = await supabase
     .from("weekly_plans")
     .insert({
       profile_id: profileId,
       settimana,
       meal_plan: { giorni: giorniValidati },
-      modalita_usata: profile.modalita,
+      modalita_usata: "routine",
       budget_stimato: groceryList.totale_stimato,
       grocery_list: groceryList,
       consumi_dispensa: consumiDispensa,

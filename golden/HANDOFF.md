@@ -1436,6 +1436,39 @@ Questa sessione (dalla PR #32 in poi), in ordine:
       ordine — screenshot Playwright confermano l'ordine corretto solo dopo il terzo arrivo,
       pagina cancellata prima del commit. 285 test totali, build e lint puliti.
 
+49. **(1 dicembre 2026) — Rimossa completamente la modalità "Scoperta"**, su richiesta esplicita
+    del founder dopo aver visto che la generazione dei 3 scenari richiedeva ~3 minuti e aver
+    giudicato la modalità stessa non necessaria ("secondo me no" alla domanda se tenerla).
+    - **Rimosso**: `ModalitaToggle` (componente + file), il bottone "Altri suggerimenti", lo
+      switch Routine/Scoperta e tutta la UI/testo condizionale in `menu-view.tsx`; l'azione server
+      `setModalita` (`actions.ts`); la rotazione dei "Preferiti" in Scoperta (file
+      `preferiti-scoperta.ts` ELIMINATO — NON lo stesso meccanismo del cuoricino "salva piatto",
+      quello resta intatto in `preferiti-actions.ts`); la memoria anti-ripetizione tra settimane
+      costruita la sessione precedente (file `varieta-storico.ts` ELIMINATO, era Scoperta-esclusiva
+      per design); `ISTRUZIONE_SCOPERTA` e `istruzioneStoricoRecente` nel prompt AI
+      (`claude.ts`); i parametri `modalita`/`favorito`/`nomiRecentiDaEvitare` da
+      `generateMealPlan` e `generaScenario`.
+    - **Comportamento risultante**: l'app ora ha un solo comportamento (quello che prima era
+      "Routine"): la generazione riusa sempre l'ultimo piano salvato quando ce n'è uno (nessuna
+      chiamata AI), a prescindere dal budget impostato — prima questo riuso scattava solo se
+      `profile.modalita === "routine"`, ora è incondizionato. La primissima generazione per un
+      profilo nuovo genera comunque i 3 scenari (Risparmio/Equilibrato/Abbondante) come sempre.
+      Nessuna differenza di comportamento per chi era già in Routine.
+    - **Database**: NESSUNA migration eseguita (nessuna credenziale Supabase in questo sandbox,
+      come già verificato in precedenza). La colonna `profiles.modalita` (default `'routine'`,
+      check `in ('routine','scoperta')`) e `weekly_plans.modalita_usata` restano nello schema
+      live, semplicemente non più lette dall'app — l'app scrive sempre `modalita_usata: "routine"`
+      e non legge più né scrive `profiles.modalita`. Profili che avevano `modalita = 'scoperta'`
+      da prima si comportano ora come Routine, senza bisogno di alcuna migration. Pulizia di
+      `supabase/schema.sql` (rimuovere il valore `'scoperta'` dai check constraint) rimandata: non
+      applicabile senza accesso al DB live, e comunque innocua lasciata com'è.
+    - Aggiornati anche i test: rimossi `preferiti-scoperta.test.ts` e `varieta-storico.test.ts`
+      (file delle feature eliminate), 5 test di `claude.test.ts` sul gate modalità/storico
+      recente nel prompt, firme di chiamata aggiornate in `claude.test.ts`/`claude.smoke.test.ts`.
+    - Verificato: `tsc --noEmit` pulito, `eslint` pulito (0 warning), 268 test passati (da 285 —
+      calo coerente con le feature/test eliminati, nessun test rimasto rotto), build di produzione
+      completata senza errori.
+
 ## Prima di chiudere questa sessione
 
 Se stai per esaurire lo spazio di contesto: aggiorna questo file con quello che hai fatto in più

@@ -1,8 +1,7 @@
 import "server-only";
-import { generateMealPlan, type ProfiloPerPiano, type Giorno } from "./claude";
+import { generateMealPlan, type ProfiloPerPiano } from "./claude";
 import { validaGiorni, adattaEntroBudget, type GiornoValidato } from "./piano-validazione";
-import { includiFavoritoNelPiano, type PreferitoPerRotazione } from "./preferiti-scoperta";
-import { buildGroceryList, type GroceryList, type ConsumoDispensa } from "./grocery";
+import type { GroceryList, ConsumoDispensa } from "./grocery";
 
 // Estratto da /api/piano/generate/route.ts: logica condivisa con
 // /api/piano/generate/scenario/route.ts, che genera UN SOLO scenario per
@@ -42,56 +41,27 @@ export type RisultatoScenario = {
 
 /**
  * Genera un piano completo per un target di budget, lo valida (sicurezza +
- * varietà) e lo adatta al budget se serve — eventualmente include il
- * Preferito di rotazione scelto per lo scenario "scoperta" (passato dal
- * chiamante, mai scelto di nuovo qui: deve restare LO STESSO per tutti e 3
- * gli scenari generati nella stessa richiesta dell'utente).
+ * varietà) e lo adatta al budget se serve.
  */
 export async function generaScenario(
   profiloInput: ProfiloPerPiano,
-  modalitaProfilo: "routine" | "scoperta",
   dispensa: Map<string, number>,
   fattore: number,
   supermercato: string | null,
-  favorito: PreferitoPerRotazione | null,
   targetBudget: number | null,
-  // Piatti delle settimane recenti da evitare (solo rilevante in modalità
-  // Scoperta — vedi istruzioneStoricoRecente in claude.ts, che la ignora
-  // comunque se modalitaProfilo non è "scoperta").
-  nomiRecentiDaEvitare: string[] = [],
 ): Promise<RisultatoScenario> {
   const profiloScenario: ProfiloPerPiano = { ...profiloInput, budget_settimanale: targetBudget };
-  const plan = await generateMealPlan(profiloScenario, modalitaProfilo, dispensa, nomiRecentiDaEvitare);
+  const plan = await generateMealPlan(profiloScenario, dispensa);
   const giorniBase = await validaGiorni(profiloScenario, plan.giorni, dispensa);
   // adattaEntroBudget applica anche il controllo varietà internamente (sui
   // giorni iniziali e dopo ogni eventuale adattamento budget), non serve
   // richiamare assicuraVarieta qui.
   const adattato = await adattaEntroBudget(profiloScenario, giorniBase, supermercato, targetBudget, dispensa, fattore);
 
-  let giorniFinali = adattato.giorni;
-  let groceryList = adattato.groceryList;
-  let consumiDispensa = adattato.consumiDispensa;
-
-  if (favorito) {
-    // Inserito DOPO l'adattamento budget, non prima: l'AI che riduce il
-    // costo rivede liberamente tutti i pasti e potrebbe alterare anche
-    // questo se fosse già presente durante quel passaggio. Ricontrolla
-    // comunque la sicurezza sul pasto appena inserito (potrebbe non essere
-    // mai passato da validaGiorni con QUESTE restrizioni, se salvato tra i
-    // preferiti prima che cambiassero) e ricalcola la lista della spesa,
-    // dato che il suo costo non ha partecipato all'ottimizzazione budget
-    // sopra.
-    giorniFinali = includiFavoritoNelPiano(giorniFinali, favorito);
-    giorniFinali = await validaGiorni(profiloScenario, giorniFinali as Giorno[], dispensa);
-    const ricalcolo = buildGroceryList(giorniFinali, supermercato, dispensa, fattore);
-    groceryList = ricalcolo.groceryList;
-    consumiDispensa = ricalcolo.consumiDispensa;
-  }
-
   return {
-    giorni: giorniFinali,
-    groceryList,
-    consumiDispensa,
-    budgetSuperato: Boolean(targetBudget && groceryList.totale_stimato > targetBudget),
+    giorni: adattato.giorni,
+    groceryList: adattato.groceryList,
+    consumiDispensa: adattato.consumiDispensa,
+    budgetSuperato: Boolean(targetBudget && adattato.groceryList.totale_stimato > targetBudget),
   };
 }

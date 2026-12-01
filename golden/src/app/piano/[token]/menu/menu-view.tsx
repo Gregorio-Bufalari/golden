@@ -1,9 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ModalitaToggle } from "../modalita-toggle";
 import { PageHeader } from "../page-header";
-import { setModalita, scambiaPasti } from "../actions";
+import { scambiaPasti } from "../actions";
 import { aggiungiPreferito, rimuoviPreferito } from "../preferiti-actions";
 import { giornoAbbreviato, numeroGiorno, rangeSettimana } from "@/lib/settimana";
 import { CITAZIONE_CREA } from "@/lib/nutrizione-crea";
@@ -210,7 +209,6 @@ function giornoDiDefault(giorni: Giorno[], settimana: string): string {
 export function MenuView({
   token,
   nome,
-  initialModalita,
   initialGiorni,
   initialSettimana,
   budgetSettimanale,
@@ -221,7 +219,6 @@ export function MenuView({
 }: {
   token: string;
   nome: string;
-  initialModalita: "routine" | "scoperta";
   initialGiorni: Giorno[] | null;
   initialSettimana: string;
   budgetSettimanale: number | null;
@@ -230,8 +227,6 @@ export function MenuView({
   preferitiIniziali: string[];
   householdSize: number | null;
 }) {
-  const [modalita, setModalitaState] = useState(initialModalita);
-  const [cambiandoModalita, setCambiandoModalita] = useState(false);
   const [giorni, setGiorni] = useState<Giorno[] | null>(initialGiorni);
   // Giorno mostrato nel selettore orizzontale del Menu. Resta `null` finché
   // l'utente non tocca esplicitamente un giorno diverso: il default (oggi se
@@ -270,7 +265,6 @@ export function MenuView({
   // 3 arrivano già pronti in un'unica risposta, come prima).
   const [scenariInCorso, setScenariInCorso] = useState<Set<Scenario["chiave"]>>(new Set());
   const [settimanaScenari, setSettimanaScenari] = useState("");
-  const [favoritoInclusoId, setFavoritoInclusoId] = useState<string | null>(null);
   const [confermandoScenario, setConfermandoScenario] = useState<string | null>(null);
   const [erroreConferma, setErroreConferma] = useState<string | null>(null);
   // Stesso fallback usato per generare il piano (vedi buildContestoProfilo
@@ -355,8 +349,7 @@ export function MenuView({
         setScenari([]);
         setScenariInCorso(new Set(chiavi));
         setSettimanaScenari(data.settimana);
-        setFavoritoInclusoId(data.favorito?.id ?? null);
-        chiavi.forEach((chiave) => generaScenarioSingolo(chiave, data.favorito ?? null));
+        chiavi.forEach((chiave) => generaScenarioSingolo(chiave));
         return;
       }
 
@@ -366,7 +359,6 @@ export function MenuView({
       // subito per costo reale, vedi riordinaScenariPerCosto più sopra.
       setScenari(riordinaScenariPerCosto(data.scenari || [], budgetSettimanale));
       setSettimanaScenari(data.settimana);
-      setFavoritoInclusoId(data.favorito_incluso_id ?? null);
     } catch {
       setError("Qualcosa è andato storto. Riprova.");
     } finally {
@@ -380,12 +372,12 @@ export function MenuView({
   // scenario che fallisce viene semplicemente omesso dalla lista, stessa
   // scelta già fatta per il percorso senza budget (vedi Promise.allSettled
   // nella route): l'utente vede comunque gli altri 1-2 scenari riusciti.
-  async function generaScenarioSingolo(chiave: Scenario["chiave"], favorito: unknown) {
+  async function generaScenarioSingolo(chiave: Scenario["chiave"]) {
     try {
       const res = await fetch("/api/piano/generate/scenario", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token, chiave, favorito }),
+        body: JSON.stringify({ token, chiave }),
       });
       if (res.ok) {
         const scenario: Scenario = await res.json();
@@ -419,7 +411,6 @@ export function MenuView({
           token,
           settimana: settimanaScenari,
           giorni: scenario.giorni,
-          favorito_incluso_id: favoritoInclusoId,
         }),
       });
       const data = await res.json();
@@ -434,29 +425,11 @@ export function MenuView({
       setBudgetSuperato(Boolean(data.budget_superato));
       setBudgetStimato(data.grocery_list?.totale_stimato ?? null);
       setScenari(null);
-      setFavoritoInclusoId(null);
     } catch {
       setErroreConferma("Qualcosa è andato storto. Riprova.");
     } finally {
       setConfermandoScenario(null);
     }
-  }
-
-  async function handleSwitchModalita(nuova: "routine" | "scoperta") {
-    if (nuova === modalita || cambiandoModalita) return;
-    setCambiandoModalita(true);
-    const precedente = modalita;
-    setModalitaState(nuova);
-
-    const result = await setModalita(token, nuova);
-    if ("error" in result) {
-      setModalitaState(precedente);
-      setCambiandoModalita(false);
-      return;
-    }
-
-    await handleGenerate();
-    setCambiandoModalita(false);
   }
 
   async function applicaModifica(testo: string): Promise<boolean> {
@@ -691,22 +664,11 @@ export function MenuView({
       />
 
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-5 px-5 pb-10">
-        <ModalitaToggle
-          modalita={modalita}
-          onSwitch={handleSwitchModalita}
-          disabled={cambiandoModalita || loading}
-        />
-        <p className="-mt-2 text-xs text-ink/60">
-          {modalita === "routine"
-            ? "I piatti che fanno già parte della tua routine, quelli che rifai più spesso."
-            : "Nuove ricette da provare, scelte in base ai tuoi gusti e alle tue restrizioni."}
-        </p>
-
         {!giorni && !scenari && (
           <div className="flex flex-col items-center gap-3 py-10">
             <button
               onClick={handleGenerate}
-              disabled={loading || cambiandoModalita}
+              disabled={loading}
               className="flex items-center gap-2 rounded-full bg-dark px-6 py-3 text-sm font-semibold text-dark-fill-text disabled:opacity-50"
             >
               {loading && <Spinner className="h-4 w-4" />}
@@ -809,16 +771,6 @@ export function MenuView({
 
         {giorni && !scenari && (
           <div className="flex flex-col gap-6 text-left">
-            {modalita === "scoperta" && (
-              <button
-                onClick={handleGenerate}
-                disabled={loading || cambiandoModalita}
-                className="flex items-center gap-1.5 self-start rounded-full bg-paper px-4 py-2 text-xs font-semibold text-ink disabled:opacity-50"
-              >
-                {loading && <Spinner className="h-3.5 w-3.5" />}
-                {loading ? "Genero..." : "Altri suggerimenti"}
-              </button>
-            )}
             {error && <p className="text-sm text-error">{error}</p>}
 
             {budgetSuperato && budgetSettimanale && budgetStimato && (
