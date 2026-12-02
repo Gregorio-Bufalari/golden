@@ -674,7 +674,11 @@ export function MenuView({
               {loading && <Spinner className="h-4 w-4" />}
               {loading ? "Genero il piano..." : "Genera il piano della settimana"}
             </button>
-            {loading && <p className="text-xs text-ink/50">Può richiedere qualche secondo...</p>}
+            {loading && (
+              <p className="text-xs text-ink/50">
+                Stiamo creando i tuoi menu: non uscire dalla pagina, può richiedere qualche minuto.
+              </p>
+            )}
             {error && <p className="text-sm text-error">{error}</p>}
           </div>
         )}
@@ -689,6 +693,12 @@ export function MenuView({
                 Conferma quello che preferisci.
               </p>
             </div>
+
+            {scenariInCorso.size > 0 && (
+              <p className="text-xs text-ink/50">
+                Stiamo creando i tuoi menu: non uscire dalla pagina, può richiedere qualche minuto.
+              </p>
+            )}
 
             {erroreConferma && <p className="text-sm text-error">{erroreConferma}</p>}
 
