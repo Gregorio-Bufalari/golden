@@ -408,6 +408,16 @@ function testoCronologia(cronologia: MessaggioCronologia[]): string {
   );
 }
 
+// SOLO i pasti che adattaBudget ha davvero cambiato per abbassare il costo,
+// non l'intero piano — stesso principio già applicato a ModificaOutputSchema
+// sopra (misurato lì: 32.9s → 5.5s, ~6x) e mai estesa qui finora, pur essendo
+// la stessa identica chiamata ("riscrivi l'intero piano a 21 pasti" anche
+// quando solo una manciata di ingredienti costosi viene sostituita). Riusa
+// PastoModificatoSchema definito sopra per ModificaOutputSchema.
+const AdattaBudgetOutputSchema = z.object({
+  pasti_modificati: z.array(PastoModificatoSchema),
+});
+
 export async function modificaPiano(
   profilo: ProfiloPerPiano,
   giorniAttuali: Giorno[],
@@ -530,6 +540,10 @@ export async function adattaBudget(
       "senza violare le restrizioni alimentari (vincolo rigido, non negoziabile) e senza stravolgere le preferenze. " +
       "Riduci il costo totale stimato sostituendo ingredienti costosi con alternative più economiche (es. proteine " +
       "meno pregiate, prodotti di stagione, porzioni più ragionevoli), mantenendo varietà e qualità nutrizionale. " +
+      "IMPORTANTE: in pasti_modificati restituisci SOLO i pasti che hai davvero cambiato per abbassare il costo, " +
+      "mai l'intero piano — per ciascun pasto toccato un elemento con il giorno e il pasto aggiornato per intero " +
+      "(tutti i campi dello schema, non solo quelli cambiati). Ometti ogni pasto rimasto identico: resta comunque " +
+      "nel piano finale, semplicemente non lo rimandi indietro. " +
       componiIstruzioni([
         NOTA_COSTO_CONFEZIONI,
         ISTRUZIONE_VARIETA,
@@ -552,12 +566,12 @@ export async function adattaBudget(
           "(riusa le stesse spezie/condimenti/basi in RICETTE DIVERSE invece di introdurre un ingrediente nuovo ogni volta) e sostituire gli ingredienti più costosi — " +
           "le 21 ricette devono però restare 21 piatti distinti, mai lo stesso piatto ripetuto più volte nella settimana. " +
           "Punta a un costo comodamente sotto il budget (non appena sotto), perché l'arrotondamento alle confezioni reali può far risalire il totale. " +
-          "Rivedi il piano per rientrare nel budget, restituendo tutti i 7 giorni.",
+          "Restituisci SOLO i pasti che hai cambiato per rientrare nel budget (vedi istruzioni sopra), non l'intero piano.",
       },
     ],
     output_config: {
       effort: "low",
-      format: zodOutputFormat(MealPlanSchema),
+      format: zodOutputFormat(AdattaBudgetOutputSchema),
     },
   }).finalMessage();
 
@@ -565,7 +579,28 @@ export async function adattaBudget(
     throw new Error("Claude non ha restituito un piano valido.");
   }
 
-  return response.parsed_output;
+  const costoStimatoUsd = calcolaCostoUsd(response.usage, MODEL);
+  console.log(
+    `adattaBudget: ~$${costoStimatoUsd.toFixed(5)} (${response.usage.input_tokens} input, ${response.usage.output_tokens} output token, ${response.parsed_output.pasti_modificati.length} pasti modificati)`,
+  );
+
+  // Stesso merge locale già usato in modificaPiano: l'AI restituisce solo i
+  // pasti cambiati, qui si ricompone il piano completo sostituendo nel
+  // piano attuale solo quelli presenti in pasti_modificati — il resto resta
+  // esattamente quello fornito in input, non ripassato dall'AI. Il
+  // contratto esterno di adattaBudget (ritorna sempre {giorni: 7 giorni
+  // completi}) resta identico, nessun chiamante da aggiornare.
+  const pastiModificati = response.parsed_output.pasti_modificati;
+  const giorni: Giorno[] = giorniAttuali.map((g) => {
+    const sostituti = pastiModificati.filter((m) => m.giorno === g.giorno);
+    if (sostituti.length === 0) return g;
+    return {
+      ...g,
+      pasti: g.pasti.map((p) => sostituti.find((m) => m.pasto.tipo === p.tipo)?.pasto ?? p),
+    };
+  });
+
+  return { giorni };
 }
 
 export async function regeneratePasto(
