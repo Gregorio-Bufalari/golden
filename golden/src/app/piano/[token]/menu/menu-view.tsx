@@ -888,9 +888,28 @@ export function MenuView({
                 </div>
               </div>
 
-              <div className="rounded-[14px] bg-paper p-5">
-                <h3 className="mb-1.5 text-sm font-semibold text-ink">Modifica il piano</h3>
-                <p className="mb-3 text-xs text-ink/55">
+              {/* Sfondo bg-dark (non bg-paper come le altre card): per design
+                  system questo è il colore "primario", riservato a ciò che
+                  deve risaltare (bottoni, badge, chip selezionati) — qui lo
+                  usiamo per rendere questa card visibilmente diversa da
+                  tutte le altre (stesso bg-paper grigio), così l'assistente
+                  AI per le modifiche non si confonde con un box qualsiasi. */}
+              <div className="rounded-[14px] bg-dark p-5 text-dark-fill-text">
+                <div className="mb-1.5 flex items-center gap-2">
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.8"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="h-5 w-5 shrink-0"
+                  >
+                    <path d="M4 5h16v11H8l-4 4V5Z" />
+                  </svg>
+                  <h3 className="text-sm font-semibold">Modifica il piano con l&apos;AI</h3>
+                </div>
+                <p className="mb-3 text-xs text-dark-fill-text/70">
                   Es. &quot;giovedì mangio fuori&quot;, &quot;ho già comprato il pollo&quot;, &quot;spendi meno
                   questa settimana&quot;.
                 </p>
@@ -908,7 +927,7 @@ export function MenuView({
                 <button
                   onClick={handleModifica}
                   disabled={!messaggio.trim() || azioneInCorso}
-                  className="mt-3.5 flex min-h-11 items-center gap-2 rounded-full bg-dark px-5 py-2.5 text-sm font-semibold text-dark-fill-text disabled:opacity-40"
+                  className="mt-3.5 flex min-h-11 items-center gap-2 rounded-full bg-paper px-5 py-2.5 text-sm font-semibold text-ink disabled:opacity-40"
                 >
                   {modificando && <Spinner className="h-4 w-4" />}
                   {modificando ? "Applico la modifica..." : "Applica modifica"}
