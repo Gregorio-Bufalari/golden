@@ -99,7 +99,7 @@ export default async function AndamentoPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader token={token} title="Andamento" />
+      <PageHeader token={token} />
 
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-4 px-5 pb-10">
         <div className="bg-paper rounded-[14px] px-5 py-[18px]">

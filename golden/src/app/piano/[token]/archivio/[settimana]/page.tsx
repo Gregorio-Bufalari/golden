@@ -52,7 +52,6 @@ export default async function ArchivioSettimanaPage({
     <div className="flex flex-1 flex-col">
       <PageHeader
         token={token}
-        title="Archivio"
         backHref={`/piano/${token}/archivio`}
         subtitle="Sola lettura — le date sono quelle reali di questa settimana."
       />

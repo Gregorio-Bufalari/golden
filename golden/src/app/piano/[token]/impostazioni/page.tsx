@@ -31,7 +31,6 @@ export default async function ImpostazioniPage({
     <div className="flex flex-1 flex-col">
       <PageHeader
         token={token}
-        title="Profilo"
         subtitle="Restrizioni, obiettivo, preferenze, budget e supermercato. Si applicano dal prossimo piano generato."
       />
 
