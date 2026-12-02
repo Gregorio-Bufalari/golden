@@ -12,7 +12,7 @@ export default async function MenuPage({
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select(
-      "id, nome, restrizioni, modalita, budget_settimanale, household_size, sesso, eta, peso_kg, altezza_cm, livello_attivita",
+      "id, nome, restrizioni, budget_settimanale, household_size, sesso, eta, peso_kg, altezza_cm, livello_attivita",
     )
     .eq("link_token", token)
     .single();
@@ -42,7 +42,6 @@ export default async function MenuPage({
       <MenuView
         token={token}
         nome={profile.nome}
-        initialModalita={profile.modalita as "routine" | "scoperta"}
         initialGiorni={ultimoPiano?.meal_plan?.giorni || null}
         initialSettimana={ultimoPiano?.settimana || ""}
         preferitiIniziali={(preferiti || []).map((p) => p.nome)}

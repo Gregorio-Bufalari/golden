@@ -33,7 +33,7 @@ describe.skipIf(!haChiaveApi)("Smoke test — API Anthropic reale", () => {
   it(
     "generateMealPlan produce un piano di 7 giorni senza ingredienti a rischio glutine",
     async () => {
-      const piano = await generateMealPlan(profiloCeliaco, "routine");
+      const piano = await generateMealPlan(profiloCeliaco);
 
       expect(piano.giorni).toHaveLength(7);
       for (const giorno of piano.giorni) {
@@ -160,7 +160,7 @@ describe.skipIf(!haChiaveApi)("Smoke test — API Anthropic reale", () => {
         ["uova__pz", 1],
       ]);
 
-      const piano = await generateMealPlan(profiloCeliaco, "routine", dispensa);
+      const piano = await generateMealPlan(profiloCeliaco, dispensa);
 
       const tuttiIngredienti = piano.giorni
         .flatMap((g) => g.pasti)
@@ -235,7 +235,7 @@ describe.skipIf(!haChiaveApi)("Smoke test — API Anthropic reale", () => {
         budget_settimanale: 60,
       };
 
-      const piano = await generateMealPlan(profiloSprechi, "routine");
+      const piano = await generateMealPlan(profiloSprechi);
       const giorniBase = await validaGiorni(profiloSprechi, piano.giorni);
       const giorniVari = await assicuraVarieta(profiloSprechi, giorniBase);
       const risultato = await adattaEntroBudget(profiloSprechi, giorniVari, "Conad", 60);

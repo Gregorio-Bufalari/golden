@@ -3,8 +3,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import type { ProfiloPerPiano } from "@/lib/claude";
 import { leggiDispensa } from "@/lib/dispensa";
 import { calcolaFattoreCalibrazionePerProfilo } from "@/lib/calibrazione-prezzi";
-import { nomiPastiRecenti } from "@/lib/varieta-storico";
-import type { PreferitoPerRotazione } from "@/lib/preferiti-scoperta";
 import { generaScenario, targetBudgetScenario, ETICHETTA_SCENARIO, type ChiaveScenario } from "@/lib/piano-scenario";
 
 // Genera UN SOLO scenario di budget (invece di tutti e 3 insieme come la
@@ -19,7 +17,7 @@ export const maxDuration = 300;
 const CHIAVI_VALIDE: ChiaveScenario[] = ["risparmio", "equilibrato", "abbondante"];
 
 export async function POST(request: Request) {
-  const { token, chiave, favorito } = await request.json();
+  const { token, chiave } = await request.json();
 
   if (!token || typeof token !== "string") {
     return NextResponse.json({ error: "Token mancante." }, { status: 400 });
@@ -33,7 +31,7 @@ export async function POST(request: Request) {
   const { data: profile, error: profileError } = await supabase
     .from("profiles")
     .select(
-      "id, restrizioni, obiettivo, preferenze, tempo_max_cucina, household_size, modalita, supermercato, budget_settimanale, obiettivi_nutrizionali",
+      "id, restrizioni, obiettivo, preferenze, tempo_max_cucina, household_size, supermercato, budget_settimanale, obiettivi_nutrizionali",
     )
     .eq("link_token", token)
     .single();
@@ -55,7 +53,6 @@ export async function POST(request: Request) {
 
   const profileId: string = profile.id;
   const supermercato = profile.supermercato;
-  const modalitaProfilo = profile.modalita as "routine" | "scoperta";
   const profiloInput: ProfiloPerPiano = {
     restrizioni: profile.restrizioni || [],
     obiettivo: profile.obiettivo,
@@ -72,34 +69,14 @@ export async function POST(request: Request) {
   // semplice e più robusto che farle viaggiare andata e ritorno col client.
   // Il profilo stesso (restrizioni incluse) è riletto da Supabase per lo
   // stesso motivo, MAI fidato se arrivasse dal client: è il controllo di
-  // sicurezza allergeni (dentro generaScenario) a dipenderne. `favorito`
-  // resta l'unica eccezione, passato dal client: la sua scelta è in parte
-  // casuale (vedi sceglieFavoritoScoperta) e deve restare IDENTICA per
-  // tutti e 3 gli scenari della stessa richiesta — ricalcolarla qui
-  // darebbe un risultato diverso a ogni chiamata. Il pasto che porta non è
-  // comunque mai fidato ciecamente: generaScenario lo ripassa da
-  // validaGiorni dopo averlo inserito, stessa validazione di sicurezza di
-  // ogni altro pasto del piano.
+  // sicurezza allergeni (dentro generaScenario) a dipenderne.
   const dispensa = await leggiDispensa(supabase, profileId);
   const fattore = await calcolaFattoreCalibrazionePerProfilo(supabase, profileId, supermercato);
-  // Solo in Scoperta, stesso motivo di /api/piano/generate: deterministico,
-  // sicuro da ricalcolare indipendentemente in ciascuna delle 3 chiamate
-  // parallele (stesso ragionamento già fatto sopra per dispensa/fattore).
-  const nomiRecenti = modalitaProfilo === "scoperta" ? await nomiPastiRecenti(supabase, profileId) : [];
   const chiaveScenario = chiave as ChiaveScenario;
   const targetBudget = targetBudgetScenario(profile.budget_settimanale, chiaveScenario);
 
   try {
-    const risultato = await generaScenario(
-      profiloInput,
-      modalitaProfilo,
-      dispensa,
-      fattore,
-      supermercato,
-      (favorito as PreferitoPerRotazione | null) ?? null,
-      targetBudget,
-      nomiRecenti,
-    );
+    const risultato = await generaScenario(profiloInput, dispensa, fattore, supermercato, targetBudget);
 
     return NextResponse.json({
       chiave: chiaveScenario,

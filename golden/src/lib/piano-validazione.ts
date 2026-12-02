@@ -22,10 +22,6 @@ export type PastoValidato = Pasto & {
   // distingue in UI un blocco reale da un controllo preventivo.
   ingredienti_non_adatti?: string[];
   // Fonte del valore nutrizionale di questo pasto — vedi applicaFonteNutrizione.
-  // Opzionale come gli altri campi qui sopra: lo splice di un Preferito
-  // (preferiti-scoperta.ts) costruisce un GiornoValidato intermedio prima
-  // di ripassare da validaGiorni, che è l'unico punto che lo valorizza
-  // davvero prima che arrivi in UI.
   fonte_nutrizione?: FonteNutrizione;
 };
 
