@@ -48,33 +48,25 @@ function BackButton({ href }: { href: string }) {
 
 /**
  * Header ripetuto in cima a ogni schermata: logo "Groci" sempre centrato
- * (24px, Caveat Brush) — a sinistra il titolo della pagina (Caveat,
- * ~30px) o, se la pagina ha un punto a cui tornare, solo una freccia
- * indietro al suo posto; a destra l'icona profilo. Tre colonne
- * `1fr auto 1fr`, non tre terzi uguali: così il logo resta
- * perfettamente centrato qualunque sia la lunghezza del titolo.
+ * (24px, Caveat Brush) — a sinistra, se la pagina ha un punto a cui
+ * tornare, una freccia indietro (nessun titolo testuale, tolto su
+ * richiesta esplicita del founder); a destra l'icona profilo. Tre
+ * colonne `1fr auto 1fr`, non tre terzi uguali: così il logo resta
+ * perfettamente centrato anche quando la colonna sinistra è vuota.
  */
 export function PageHeader({
   token,
-  title,
   backHref,
   subtitle,
 }: {
   token: string;
-  title: string;
   backHref?: string;
   subtitle?: string;
 }) {
   return (
     <div className="flex flex-col gap-1 px-5 pb-2.5 pt-5">
       <div className="grid grid-cols-[1fr_auto_1fr] items-center">
-        <div className="flex min-w-0 justify-start">
-          {backHref ? (
-            <BackButton href={backHref} />
-          ) : (
-            <h1 className="font-caveat min-w-0 truncate pr-2 text-[28px] font-bold leading-none text-ink">{title}</h1>
-          )}
-        </div>
+        <div className="flex min-w-0 justify-start">{backHref && <BackButton href={backHref} />}</div>
         <Logo size={24} />
         <div className="flex justify-end">
           <ProfiloButton token={token} />

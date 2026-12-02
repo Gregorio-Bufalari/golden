@@ -40,7 +40,7 @@ export default async function ArchivioPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader token={token} title="Archivio" subtitle="Le settimane passate, con le date reali di allora." />
+      <PageHeader token={token} subtitle="Le settimane passate, con le date reali di allora." />
 
       <div className="mx-auto w-full max-w-md flex-1 px-5 pb-10">
         {settimaneUniche.length === 0 ? (

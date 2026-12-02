@@ -57,7 +57,7 @@ export default async function SpesaPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader token={token} title="Spesa" />
+      <PageHeader token={token} />
 
       <div className="mx-auto w-full max-w-2xl flex-1 px-5 pb-10">
         {ultimoPiano?.grocery_list ? (

@@ -30,7 +30,6 @@ export default async function PreferitiPage({
     <div className="flex flex-1 flex-col">
       <PageHeader
         token={token}
-        title="Preferiti"
         subtitle="I piatti che hai salvato dal Menu. Versione semplice: non influenzano i piani futuri."
       />
 

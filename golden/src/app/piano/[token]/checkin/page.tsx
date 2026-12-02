@@ -10,7 +10,7 @@ export default async function CheckinPage({
 
   return (
     <div className="flex flex-1 flex-col">
-      <PageHeader token={token} title="Check-in" subtitle="Com'è andata questa settimana? Due minuti, non un inventario." />
+      <PageHeader token={token} subtitle="Com'è andata questa settimana? Due minuti, non un inventario." />
 
       <div className="mx-auto w-full max-w-2xl flex-1 px-5 pb-10">
         <CheckinForm token={token} />

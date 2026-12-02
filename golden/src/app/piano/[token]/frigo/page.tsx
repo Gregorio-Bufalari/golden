@@ -141,7 +141,6 @@ export default async function FrigoPage({
     <div className="flex flex-1 flex-col">
       <PageHeader
         token={token}
-        title="Frigo"
         subtitle="Quello che avanza dalla spesa di questa settimana, calcolato dai formati delle confezioni"
       />
 

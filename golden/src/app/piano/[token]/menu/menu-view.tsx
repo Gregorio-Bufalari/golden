@@ -651,7 +651,6 @@ export function MenuView({
     <div className="flex flex-1 flex-col">
       <PageHeader
         token={token}
-        title="Menu"
         subtitle={
           scenari
             ? undefined
