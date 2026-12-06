@@ -59,12 +59,6 @@ function catalogoSintetico(): RicettaCatalogo[] {
   return ricette;
 }
 
-function costoBaseIngredienti(nomi: string[], catalogo: RicettaCatalogo[]): number {
-  return nomi
-    .map((nome) => catalogo.find((r) => r.nome === nome))
-    .reduce((tot, r) => tot + (r ? r.ingredienti.reduce((t, i) => t + i.prezzo_stimato_eur, 0) : 0), 0);
-}
-
 const profiloBase: ProfiloPerPiano = {
   restrizioni: [],
   obiettivo: null,
@@ -116,17 +110,65 @@ describe("selezionaScenario", () => {
     }
   });
 
-  it("con un budget dichiarato, il costo base totale delle ricette scelte converge verso il target (tolleranza ±25%)", () => {
-    const target = 105; // 5€ a pasto di media su 21 pasti
+  it("con un budget dichiarato, il totale calibrato (groceryList, non il costo grezzo per ricetta) converge verso il target", () => {
+    // Target scelto per questo catalogo sintetico (ingredienti quasi tutti
+    // senza alcuna possibilità di condivisione tra ricette — vedi test
+    // sotto per quel caso): il totale calibrato minimo raggiungibile satura
+    // attorno a 253€ per target più bassi, poi segue il target. 300 è il
+    // primo valore per cui il vincolo è davvero quello attivo.
+    const target = 300;
     const risultato = selezionaScenario(catalogoSintetico(), profiloBase, {
       supermercato: null,
       targetBudget: target,
     });
+    expect(risultato.groceryList.totale_stimato).toBeGreaterThan(target * 0.75);
+    expect(risultato.groceryList.totale_stimato).toBeLessThan(target * 1.25);
+  });
 
+  // Il punto dell'algoritmo di selezione (vedi costoMarginaleRicetta/carrello
+  // in selezione-piano.ts, aggiunto dopo il finding sul catalogo pilota in
+  // HANDOFF.md): a parità di costo RICETTA PER RICETTA (costoBase), punta
+  // al costo REALE con arrotondamento a confezione — che può essere molto
+  // più basso per un ingrediente già comprato per un'altra ricetta della
+  // stessa settimana che per uno mai visto prima. Qui due famiglie di
+  // ricette hanno lo STESSO costoBase (0.5€) ma un ingrediente diverso:
+  // una lo condivide sempre con le altre ricette "condiviso" (poche
+  // confezioni aperte in tutta la settimana), l'altra lo introduce ogni
+  // volta ex novo (una confezione intera a testa, mai più riusata) — e
+  // pesa 5x di più per grammo. Con un budget stretto, l'algoritmo sceglie
+  // quasi sempre la prima: non lo avrebbe potuto fare puntando al costoBase
+  // grezzo, identico per le due famiglie.
+  it("con budget stretto preferisce ricette che condividono un ingrediente già nel carrello, anche se il costoBase è identico", () => {
+    const catalogo: RicettaCatalogo[] = [];
+    for (const tipo of TIPI) {
+      for (let i = 0; i < 8; i++) {
+        catalogo.push(
+          ricetta({
+            tipo,
+            nome: `${tipo} condiviso ${i}`,
+            ingredienti: [
+              ingrediente({ nome: "Spezia base", quantita: 50, unita: "g", reparto: "Dispensa", prezzo_stimato_eur: 0.5 }),
+            ],
+          }),
+        );
+        catalogo.push(
+          ricetta({
+            tipo,
+            nome: `${tipo} isolato ${i}`,
+            ingredienti: [
+              ingrediente({ nome: `Spezia isolata ${tipo} ${i}`, quantita: 10, unita: "g", reparto: "Dispensa", prezzo_stimato_eur: 0.5 }),
+            ],
+          }),
+        );
+      }
+    }
+
+    const risultato = selezionaScenario(catalogo, profiloBase, { supermercato: null, targetBudget: 1 });
     const nomi = risultato.giorni.flatMap((g) => g.pasti.map((p) => p.nome));
-    const totaleBase = costoBaseIngredienti(nomi, catalogoSintetico());
-    expect(totaleBase).toBeGreaterThan(target * 0.75);
-    expect(totaleBase).toBeLessThan(target * 1.25);
+    expect(nomi.every((n) => n.includes("condiviso"))).toBe(true);
+    // 3 confezioni da 500g (21 x 50g = 1050g) a 0.01€/g invece di 21
+    // confezioni separate da 500g a 0.05€/g.
+    expect(risultato.groceryList.totale_stimato).toBeCloseTo(15, 0);
   });
 
   it("budgetSuperato è true quando anche le ricette più economiche superano il target", () => {

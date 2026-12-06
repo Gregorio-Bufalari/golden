@@ -140,6 +140,35 @@ function trovaConfezione(
 }
 
 /**
+ * Quanto costa IN PIÙ comprare `quantitaAggiunta` di un ingrediente che si
+ * ha già `quantitaGiaNelCarrello` (stessa unità) — stessa identica logica di
+ * arrotondamento alla confezione di `buildGroceryList` sopra (`trovaConfezione`),
+ * esposta a parte perché `selezionaScenario` (catalogo statico, vedi
+ * selezione-piano.ts) ne ha bisogno PRIMA di avere l'intera settimana: deve
+ * stimare il costo reale di una ricetta candidata sapendo che una confezione
+ * già "aperta" per un ingrediente condiviso con una ricetta scelta in
+ * precedenza non si paga una seconda volta, esattamente come in un carrello
+ * della spesa vero. Se l'ingrediente non si arrotonda (niente in `CONFEZIONI`
+ * né nel fallback per reparto — es. frutta/verdura/carne/pesce freschi,
+ * venduti a peso), il costo marginale è semplicemente lineare.
+ */
+export function costoMarginaleAcquisto(
+  reparto: string,
+  nome: string,
+  unita: Ingrediente["unita"],
+  quantitaGiaNelCarrello: number,
+  quantitaAggiunta: number,
+  prezzoPerUnita: number,
+): number {
+  const taglia = trovaConfezione(reparto, nome, unita);
+  if (!taglia) return prezzoPerUnita * quantitaAggiunta;
+
+  const acquistataPrima = Math.ceil(quantitaGiaNelCarrello / taglia) * taglia;
+  const acquistataDopo = Math.ceil((quantitaGiaNelCarrello + quantitaAggiunta) / taglia) * taglia;
+  return prezzoPerUnita * (acquistataDopo - acquistataPrima);
+}
+
+/**
  * @param dispensa Saldo disponibile in dispensa, chiave `nome__unita` (minuscolo) -> quantità.
  *   Viene sottratto dal fabbisogno PRIMA di arrotondare alla confezione: se la
  *   dispensa copre già tutto il necessario, l'ingrediente non compare nella lista.

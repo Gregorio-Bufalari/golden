@@ -1,9 +1,9 @@
 import "server-only";
 import type { ProfiloPerPiano, Pasto } from "./claude";
 import type { GiornoValidato, PastoValidato } from "./piano-validazione";
-import { buildGroceryList, type GroceryList, type ConsumoDispensa } from "./grocery";
+import { buildGroceryList, costoMarginaleAcquisto, type GroceryList, type ConsumoDispensa } from "./grocery";
 import { calcolaNutrizionePasto } from "./nutrizione-crea";
-import { type RicettaCatalogo, compatibileConRestrizioni, costoBase } from "./catalogo-ricette";
+import { type RicettaCatalogo, compatibileConRestrizioni } from "./catalogo-ricette";
 
 // Alternativa deterministica a generaScenario (piano-scenario.ts): invece
 // di generare un piano su misura con una chiamata AI, SELEZIONA 21 pasti
@@ -60,20 +60,67 @@ function chiaveNome(nome: string): string {
   return nome.trim().toLowerCase();
 }
 
+// Quanto di ogni ingrediente (per reparto__nome__unita, stessa chiave
+// logica di buildGroceryList) è già "nel carrello" per questa settimana —
+// condiviso tra le chiamate a selezionaPastiPerTipo per i 3 tipi di pasto
+// (vedi selezionaScenario sotto), così un ingrediente usato sia a colazione
+// che a cena non paga la confezione due volte nella stima. Esiste SOLO per
+// guidare la scelta verso un costo reale plausibile: il totale autorevole
+// resta quello di buildGroceryList a fine selezione, questo è solo un
+// aiuto all'algoritmo per convergerci vicino.
+type Carrello = Map<string, number>;
+
+function chiaveCarrello(reparto: string, nome: string, unita: string): string {
+  return `${reparto}__${nome.toLowerCase()}__${unita}`;
+}
+
+/**
+ * Costo REALE (con arrotondamento a confezione, non la somma grezza dei
+ * prezzo_stimato_eur) di aggiungere questa ricetta al carrello della
+ * settimana così com'è finora — non il suo costo isolato. Un ingrediente
+ * già presente per un'altra ricetta già scelta (stesso nome/reparto/unità)
+ * costa meno o nulla in più se la confezione già "aperta" lo copre ancora;
+ * un ingrediente mai visto in settimana paga l'intera confezione. Trovato
+ * necessario dalla validazione col catalogo pilota (vedi HANDOFF.md): il
+ * costo grezzo per ricetta usato prima convergeva bene su se stesso ma
+ * divergeva di diverse volte dal totale reale, perché ignorava quali
+ * ingredienti si sarebbero potuti condividere tra ricette della stessa
+ * settimana.
+ */
+function costoMarginaleRicetta(ricetta: RicettaCatalogo, carrello: Carrello): number {
+  return ricetta.ingredienti.reduce((tot, ing) => {
+    const chiave = chiaveCarrello(ing.reparto, ing.nome, ing.unita);
+    const giaNelCarrello = carrello.get(chiave) || 0;
+    const prezzoPerUnita = ing.quantita > 0 ? ing.prezzo_stimato_eur / ing.quantita : ing.prezzo_stimato_eur;
+    return tot + costoMarginaleAcquisto(ing.reparto, ing.nome, ing.unita, giaNelCarrello, ing.quantita, prezzoPerUnita);
+  }, 0);
+}
+
+function commitCarrello(carrello: Carrello, ricetta: RicettaCatalogo): void {
+  for (const ing of ricetta.ingredienti) {
+    const chiave = chiaveCarrello(ing.reparto, ing.nome, ing.unita);
+    carrello.set(chiave, (carrello.get(chiave) || 0) + ing.quantita);
+  }
+}
+
 /**
  * Seleziona 7 ricette distinte (una per giorno) per UN tipo di pasto dal
  * pool eleggibile, puntando a un costo medio per pasto vicino a
  * `targetMedioPerPasto` (null = nessuno steering, solo varietà/ordine
  * casuale). Greedy, non un vero risolutore combinatorio: per ogni slot
- * sceglie, tra le ricette non ancora usate, quella più vicina al budget
- * "ideale" rimanente (budget residuo / slot rimanenti) — converge verso il
- * target ricalcolando il residuo a ogni scelta, senza bisogno di
- * esplorare tutte le combinazioni possibili.
+ * sceglie, tra le ricette non ancora usate, quella il cui costo MARGINALE
+ * (vedi costoMarginaleRicetta sopra — non il costo isolato) è più vicino al
+ * budget "ideale" rimanente (budget residuo / slot rimanenti) — converge
+ * verso il target ricalcolando il residuo a ogni scelta, senza bisogno di
+ * esplorare tutte le combinazioni possibili. `carrello` è condiviso tra le
+ * chiamate per i 3 tipi di pasto (vedi selezionaScenario), e viene
+ * aggiornato (mutato) a ogni scelta.
  */
 function selezionaPastiPerTipo(
   pool: RicettaCatalogo[],
   targetMedioPerPasto: number | null,
   random: () => number,
+  carrello: Carrello,
 ): RicettaCatalogo[] {
   if (pool.length === 0) {
     throw new Error("Nessuna ricetta del catalogo è compatibile con questo profilo per questo tipo di pasto.");
@@ -102,11 +149,15 @@ function selezionaPastiPerTipo(
     } else {
       const idealePerSlot = budgetResiduo / slotRimanenti;
       scelta = candidati.reduce((migliore, r) =>
-        Math.abs(costoBase(r) - idealePerSlot) < Math.abs(costoBase(migliore) - idealePerSlot) ? r : migliore,
+        Math.abs(costoMarginaleRicetta(r, carrello) - idealePerSlot) <
+        Math.abs(costoMarginaleRicetta(migliore, carrello) - idealePerSlot)
+          ? r
+          : migliore,
       );
-      budgetResiduo -= costoBase(scelta);
+      budgetResiduo -= costoMarginaleRicetta(scelta, carrello);
     }
 
+    commitCarrello(carrello, scelta);
     scelti.push(scelta);
     usati.add(chiaveNome(scelta.nome));
   }
@@ -141,6 +192,10 @@ export function selezionaScenario(
 
   const porzioneTarget = targetBudget != null ? targetBudget / (GIORNI_SETTIMANA.length * TIPI_PASTO.length) : null;
 
+  // Condiviso tra colazione/pranzo/cena (vedi costoMarginaleRicetta): un
+  // ingrediente di dispensa comprato per la colazione di lunedì non paga
+  // la confezione una seconda volta se lo ritrova la cena di martedì.
+  const carrello: Carrello = new Map();
   const pastiPerTipo = {} as Record<Pasto["tipo"], RicettaCatalogo[]>;
   for (const tipo of TIPI_PASTO) {
     const poolBase = eleggibili.filter((r) => r.tipo === tipo);
@@ -153,7 +208,7 @@ export function selezionaScenario(
         ? poolBase.filter((r) => r.cucina && cucinePreferite.has(r.cucina.toLowerCase()))
         : poolBase;
     const pool = poolPreferito.length >= GIORNI_SETTIMANA.length ? poolPreferito : poolBase;
-    pastiPerTipo[tipo] = selezionaPastiPerTipo(pool, porzioneTarget, random);
+    pastiPerTipo[tipo] = selezionaPastiPerTipo(pool, porzioneTarget, random, carrello);
   }
 
   let giorni: GiornoValidato[] = GIORNI_SETTIMANA.map((nomeGiorno, i) => ({

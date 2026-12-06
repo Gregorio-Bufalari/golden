@@ -79,26 +79,26 @@ describe("catalogo pilota", () => {
   });
 
   // Finding della validazione col catalogo pilota (6 dicembre 2026, vedi
-  // HANDOFF.md): selezionaPastiPerTipo punta al target sul costoBase grezzo
-  // (somma dei prezzo_stimato_eur), MAI sul totale calibrato che l'utente
-  // vede davvero in groceryList.totale_stimato — quello applica anche
-  // l'arrotondamento alla confezione reale (buildGroceryList/grocery.ts,
-  // stesso meccanismo del percorso AI). Con questo catalogo pilota (ricette
-  // scelte una a una, senza alcuna nozione di "pantry condivisa" per la
-  // settimana) il totale calibrato risulta diverse volte il target anche
-  // quando il costoBase ci convergeva bene: ogni ricetta introduce il suo
-  // ingrediente speciale da dispensa usato una volta sola nella settimana
-  // (es. pinoli, semi di sesamo, sciroppo d'acero, hummus), e grocery.ts
-  // non ha una taglia di confezione specifica per questi — ricade sul
-  // default generico da 500g/500ml per reparto Dispensa, pensato per
-  // alimenti da dispensa "normali" (legumi, farina), non per vasetti di
-  // spezie/condimenti. Limite STRUTTURALE da risolvere (ampliare le taglie
-  // di confezione in grocery.ts, e/o curare il catalogo per riusare un
-  // pantry più ristretto, e/o far puntare la selezione al totale calibrato
-  // con un ciclo di correzione) prima di qualsiasi discussione sulla
-  // sostituzione di generaScenario in produzione — non qualcosa che questo
-  // test debba "far passare" nascondendolo con una soglia larga.
-  it("documenta lo scarto tra costoBase (target della selezione) e il totale calibrato reale", () => {
+  // HANDOFF.md entry 53): la PRIMA versione di selezionaPastiPerTipo puntava
+  // al target sul costoBase grezzo (somma dei prezzo_stimato_eur), mai sul
+  // totale calibrato che l'utente vede davvero in groceryList.totale_stimato
+  // (con l'arrotondamento alla confezione reale, buildGroceryList/grocery.ts
+  // — stesso meccanismo del percorso AI): su questo identico catalogo e
+  // target, il totale calibrato risultava ~5.5 volte il costoBase.
+  // Risolto PARZIALMENTE (entry 53 bis): l'algoritmo ora punta al costo
+  // MARGINALE reale (costoMarginaleRicetta/carrello condiviso tra colazione/
+  // pranzo/cena — vedi selezione-piano.ts), che tiene conto delle confezioni
+  // già "aperte" da altre ricette scelte nella stessa settimana. Lo scarto
+  // si è ridotto (~2.9x invece di ~5.5x) ma NON è scomparso: il catalogo
+  // pilota introduce ancora diversi ingredienti da dispensa usati una sola
+  // volta in TUTTO il catalogo (es. pinoli, semi di sesamo, sciroppo
+  // d'acero), per cui nessuna condivisione è possibile per costruzione —
+  // serve ancora ampliare le taglie di confezione in grocery.ts per
+  // spezie/condimenti comuni, e/o curare il catalogo per un pantry più
+  // ristretto, prima di qualsiasi discussione sulla sostituzione di
+  // generaScenario in produzione. Non un numero da far "passare" abbassando
+  // la soglia ulteriormente: documentato qui per restare visibile.
+  it("documenta lo scarto residuo tra costoBase e il totale calibrato reale, dopo il fix sul costo marginale", () => {
     const profilo: ProfiloPerPiano = { ...profiloBase, budget_settimanale: 60 };
     const risultato = selezionaScenario(CATALOGO_PILOTA, profilo, {
       supermercato: null,
@@ -107,7 +107,7 @@ describe("catalogo pilota", () => {
     });
     const base = costoBaseTotale(risultato);
     expect(base).toBeLessThan(75);
-    expect(risultato.groceryList.totale_stimato).toBeGreaterThan(base * 3);
+    expect(risultato.groceryList.totale_stimato).toBeGreaterThan(base * 2);
     expect(risultato.budgetSuperato).toBe(true);
   });
 
