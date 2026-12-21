@@ -1489,6 +1489,8 @@ Questa sessione (dalla PR #32 in poi), in ordine:
     - **UI**: `menu-view.tsx` mostra una conferma ("Segnato come già in casa nella lista della spesa: ...") sotto la chat, quando capita.
     - Verificato: 8 nuovi test (`prodottiCorrispondenti` su dati sintetici + `modificaPiano` con la nuova distinzione nel prompt) + 293 esistenti = 301 totali, `tsc`/build/eslint puliti. **Non verificato dal vivo con una chiamata AI reale** (nessuna chiave Anthropic disponibile in questo sandbox al momento — vedi saga setup ambiente in questa stessa sessione): la logica di instradamento (schema, matching, upsert) è testata e solida, ma se l'AI interpreti davvero la nuova distinzione del prompt come previsto resta da confermare alla prossima generazione reale.
 
+54. **(21 dicembre 2026) — Setup VAPID/notifiche push verificato funzionante, nessuna modifica al codice**: punto aperto da tempo (BACKLOG). Guidato il founder a chiamare `/api/push/notifica-scadenze` direttamente dal browser (nessun terminale) — risposta `{"profili_notificati":0,"notifiche_inviate":0}`, non un errore. Questo basta a confermare le chiavi VAPID configurate correttamente su Vercel: la funzione che le legge (`assicuraConfigurazione` in `web-push.ts`) lancia un errore non catturato se mancano, che sarebbe tornato come 500. Trovato un dettaglio minore: la chiamata è passata senza autenticazione, quindi `CRON_SECRET` probabilmente non è impostato (non blocca le notifiche, solo lascia l'endpoint pubblicamente richiamabile) — segnalato al founder, non ancora sistemato, non urgente. Dettagli in `BACKLOG.md`.
+
 ## Prima di chiudere questa sessione
 
 Se stai per esaurire lo spazio di contesto: aggiorna questo file con quello che hai fatto in più
