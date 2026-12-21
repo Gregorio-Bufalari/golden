@@ -179,16 +179,51 @@ describe("modificaPiano — risposta AI simulata", () => {
         modifica_applicata: true,
         motivo_rifiuto: null,
         pasti_modificati: [{ giorno: "Lunedì", pasto: pasto({ tipo: "pranzo", nome: "Riso al pollo", ingredienti: [] }) }],
+        ingredienti_gia_posseduti: [],
       },
       usage: { input_tokens: 1000, output_tokens: 500 },
     });
 
-    const risultato = await modificaPiano(profiloBase, creaPianoEsempio(), "ho già comprato il pollo");
+    const risultato = await modificaPiano(profiloBase, creaPianoEsempio(), "sostituisci il pollo con il tofu");
 
     expect(risultato.modificaApplicata).toBe(true);
     expect(risultato.motivoRifiuto).toBeNull();
     expect(risultato.giorni).toHaveLength(7);
     expect(risultato.costoStimatoUsd).toBeGreaterThan(0);
+  });
+
+  it("riconosce 'ho già comprato X' come già posseduto: nessun cambio ricetta, solo ingredientiGiaPosseduti", async () => {
+    mockParse.mockResolvedValueOnce({
+      parsed_output: {
+        modifica_applicata: true,
+        motivo_rifiuto: null,
+        pasti_modificati: [],
+        ingredienti_gia_posseduti: ["pollo"],
+      },
+      usage: { input_tokens: 1000, output_tokens: 500 },
+    });
+
+    const pianoOriginale = creaPianoEsempio();
+    const risultato = await modificaPiano(profiloBase, pianoOriginale, "ho già comprato il pollo");
+
+    expect(risultato.modificaApplicata).toBe(true);
+    expect(risultato.ingredientiGiaPosseduti).toEqual(["pollo"]);
+    // Nessuna ricetta cambia: "ho già comprato X" non tocca il piano, solo
+    // la lista della spesa (fatto dal chiamante, vedi /api/piano/modifica).
+    expect(risultato.giorni).toEqual(pianoOriginale);
+  });
+
+  it("il prompt distingue 'ho già comprato X' (nessun cambio ricetta) da 'non voglio più usare X' (cambio ricetta)", async () => {
+    mockParse.mockResolvedValueOnce({
+      parsed_output: { modifica_applicata: true, motivo_rifiuto: null, pasti_modificati: [], ingredienti_gia_posseduti: [] },
+      usage: { input_tokens: 1000, output_tokens: 500 },
+    });
+
+    await modificaPiano(profiloBase, creaPianoEsempio(), "ho già comprato il pollo");
+
+    const richiesta = mockParse.mock.calls[0][0];
+    expect(richiesta.system).toMatch(/ingredienti_gia_posseduti/);
+    expect(richiesta.system).toMatch(/NON va cambiata.*nessuna ricetta/);
   });
 
   it("rifiuta la modifica e riporta il motivo quando è incompatibile con le restrizioni", async () => {

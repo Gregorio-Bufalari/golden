@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { buildGroceryList } from "./grocery";
+import { buildGroceryList, prodottiCorrispondenti, type GroceryList } from "./grocery";
 import { creaPianoEsempio, ingrediente } from "@/test/fixtures/piano-esempio";
+
+function groceryListCon(nomi: string[]): GroceryList {
+  const giorni = [giornoCon(nomi.map((nome) => ingrediente({ nome, reparto: "Dispensa" })))];
+  return buildGroceryList(giorni, null).groceryList;
+}
 
 function giornoCon(ingredienti: ReturnType<typeof ingrediente>[]) {
   return { pasti: [{ ingredienti }] };
@@ -246,4 +251,39 @@ describe("buildGroceryList — pasto 'mangio fuori' (ingredienti: [])", () => {
       expect(conMangioFuori).toBeLessThan(senzaMangioFuori);
     },
   );
+});
+
+describe("prodottiCorrispondenti", () => {
+  it("trova un prodotto il cui nome CONTIENE il termine detto dall'utente", () => {
+    const groceryList = groceryListCon(["Petto di pollo", "Riso"]);
+    expect(prodottiCorrispondenti("pollo", groceryList)).toEqual(["Petto di pollo"]);
+  });
+
+  it("trova un prodotto il cui nome è CONTENUTO nel termine detto dall'utente (direzione opposta)", () => {
+    const groceryList = groceryListCon(["Pollo", "Riso"]);
+    expect(prodottiCorrispondenti("ho il pollo intero", groceryList)).toEqual(["Pollo"]);
+  });
+
+  it("non è case-sensitive", () => {
+    const groceryList = groceryListCon(["Petto di Pollo"]);
+    expect(prodottiCorrispondenti("POLLO", groceryList)).toEqual(["Petto di Pollo"]);
+  });
+
+  it("restituisce TUTTI i prodotti corrispondenti, se più di uno", () => {
+    const groceryList = groceryListCon(["Petto di pollo", "Pollo intero", "Riso"]);
+    expect(prodottiCorrispondenti("pollo", groceryList)).toEqual(
+      expect.arrayContaining(["Petto di pollo", "Pollo intero"]),
+    );
+    expect(prodottiCorrispondenti("pollo", groceryList)).toHaveLength(2);
+  });
+
+  it("restituisce un array vuoto se nessun prodotto corrisponde", () => {
+    const groceryList = groceryListCon(["Riso", "Lenticchie"]);
+    expect(prodottiCorrispondenti("pollo", groceryList)).toEqual([]);
+  });
+
+  it("restituisce un array vuoto per un termine vuoto", () => {
+    const groceryList = groceryListCon(["Riso"]);
+    expect(prodottiCorrispondenti("   ", groceryList)).toEqual([]);
+  });
 });

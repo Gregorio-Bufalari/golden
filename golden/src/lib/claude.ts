@@ -377,12 +377,20 @@ const ModificaOutputSchema = z.object({
   modifica_applicata: z.boolean(),
   motivo_rifiuto: z.string().nullable(),
   pasti_modificati: z.array(PastoModificatoSchema),
+  // Ingredienti che l'utente dice di possedere già (es. "ho già comprato
+  // il pollo", "ce l'ho già in casa") — NON un cambio di ricetta: il
+  // nome va solo spuntato nella lista della spesa (vedi commento più
+  // sotto nel prompt, e prodottiCorrispondenti in grocery.ts che fa il
+  // confronto col nome esatto in lista). Vuoto quando la richiesta non
+  // c'entra con questo.
+  ingredienti_gia_posseduti: z.array(z.string()),
 });
 
 export type RisultatoModifica = {
   modificaApplicata: boolean;
   motivoRifiuto: string | null;
   giorni: Giorno[];
+  ingredientiGiaPosseduti: string[];
   usage: UsageChiamataAI;
   costoStimatoUsd: number;
 };
@@ -443,10 +451,17 @@ export async function modificaPiano(
       "soluzione migliore è quasi sempre cambiare QUALI pasti lo contengono — sostituendo un piatto con un altro " +
       "che usa di più (o di meno) quell'ingrediente — piuttosto che alterare le porzioni di una singola ricetta " +
       "fino a renderle irrealistiche per una persona (es. non proporre mai 800g di pollo in un solo piatto). " +
-      "Se la richiesta nomina un ingrediente specifico (es. 'ho già comprato il pollo', 'non voglio più usare le " +
-      "uova'), controlla TUTTI i 7 giorni del piano per quell'ingrediente, non solo il pasto più ovvio o il primo " +
-      "che lo contiene: se compare in più pasti, applica la stessa modifica a ciascuno di essi in modo coerente — " +
-      "altrimenti l'ingrediente resterebbe comunque necessario per gli altri pasti non toccati. " +
+      "Se la richiesta nomina un ingrediente specifico da TOGLIERE dalle ricette (es. 'non voglio più usare le " +
+      "uova', 'niente più pomodoro'), controlla TUTTI i 7 giorni del piano per quell'ingrediente, non solo il " +
+      "pasto più ovvio o il primo che lo contiene: se compare in più pasti, applica la stessa modifica a ciascuno " +
+      "di essi in modo coerente — altrimenti l'ingrediente resterebbe comunque necessario per gli altri pasti " +
+      "non toccati. " +
+      "DIVERSO invece se la richiesta dice solo che l'utente possiede già un ingrediente (es. 'ho già comprato il " +
+      "pollo', 'ce l'ho già in casa', 'niente da comprare per le uova questa settimana'): qui NON va cambiata " +
+      "nessuna ricetta (il pollo nel piatto resta corretto, serve solo comprarne di meno o niente) — imposta " +
+      "modifica_applicata a true, lascia pasti_modificati vuoto per questo motivo, e metti il nome " +
+      "dell'ingrediente in ingredienti_gia_posseduti: verrà tolto dalla lista della spesa separatamente, non " +
+      "dal piano. " +
       componiIstruzioni([
         ISTRUZIONE_VARIETA,
         ISTRUZIONI_COLAZIONE,
@@ -466,7 +481,9 @@ export async function modificaPiano(
           `Richiesta dell'utente: "${messaggioUtente}"\n\n` +
           "Restituisci SOLO i pasti modificati (vedi istruzioni sopra), non l'intero piano: se la richiesta è " +
           "compatibile con le restrizioni, un elemento in pasti_modificati per ciascun pasto cambiato; se non è " +
-          "applicabile, pasti_modificati vuoto.",
+          "applicabile, pasti_modificati vuoto. Se invece la richiesta dice solo che l'utente possiede già un " +
+          "ingrediente (non un cambio ricetta), pasti_modificati resta vuoto e il nome va in " +
+          "ingredienti_gia_posseduti.",
       },
     ],
     output_config: {
@@ -510,6 +527,7 @@ export async function modificaPiano(
     modificaApplicata: response.parsed_output.modifica_applicata,
     motivoRifiuto: response.parsed_output.motivo_rifiuto,
     giorni,
+    ingredientiGiaPosseduti: response.parsed_output.ingredienti_gia_posseduti,
     usage: response.usage,
     costoStimatoUsd,
   };

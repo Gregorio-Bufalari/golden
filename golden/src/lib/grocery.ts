@@ -250,3 +250,28 @@ export function buildGroceryList(
     consumiDispensa,
   };
 }
+
+/**
+ * Prodotti della lista della spesa il cui nome corrisponde (per
+ * sottostringa, in entrambe le direzioni) a un nome detto dall'utente in
+ * linguaggio naturale, es. "pollo" -> "Petto di pollo". Usata per "ho già
+ * comprato X" in chat (vedi modificaPiano in claude.ts): l'AI non può
+ * sapere la stringa ESATTA con cui un ingrediente compare nella lista
+ * della spesa (dipende da quale ricetta l'ha introdotto per prima — vedi
+ * l'aggregazione in buildGroceryList), quindi il confronto va fatto qui,
+ * non fidandosi di un nome restituito identico. Bidirezionale perché può
+ * mancare in entrambi i sensi (l'utente dice un nome più generico del
+ * prodotto, o viceversa). Se corrispondono più prodotti (es. "pollo" con
+ * sia "Petto di pollo" che "Pollo intero"), li segnala tutti: un falso
+ * positivo qui costa solo una spunta di troppo nella lista, facilmente
+ * tolta a mano dall'utente nella pagina Spesa — non una scelta distruttiva.
+ */
+export function prodottiCorrispondenti(nomeRichiesto: string, groceryList: GroceryList): string[] {
+  const lower = nomeRichiesto.trim().toLowerCase();
+  if (!lower) return [];
+  const tuttiNomi = groceryList.reparti.flatMap((r) => r.items.map((i) => i.nome));
+  return tuttiNomi.filter((nome) => {
+    const nomeLower = nome.toLowerCase();
+    return nomeLower.includes(lower) || lower.includes(nomeLower);
+  });
+}

@@ -4,7 +4,7 @@ import { modificaPiano, type ProfiloPerPiano, type Giorno, type MessaggioCronolo
 import { validaGiorni, adattaEntroBudget } from "@/lib/piano-validazione";
 import { leggiDispensa, dispensaSenzaVersione, sostituisciConsumiDispensa } from "@/lib/dispensa";
 import { calcolaFattoreCalibrazionePerProfilo } from "@/lib/calibrazione-prezzi";
-import type { GroceryList, ConsumoDispensa } from "@/lib/grocery";
+import { prodottiCorrispondenti, type GroceryList, type ConsumoDispensa } from "@/lib/grocery";
 
 // Vedi la stessa impostazione in /api/piano/generate: più chiamate a Claude
 // in sequenza possono superare il limite di default di Vercel.
@@ -111,6 +111,7 @@ export async function POST(request: Request) {
   let groceryList;
   let budgetSuperato = false;
   let nuoviConsumi: ConsumoDispensa[] = [];
+  let ingredientiGiaPosseduti: string[] = [];
 
   // La dispensa attuale include già l'effetto della versione precedente di
   // QUESTO piano (consumi/avanzi applicati quando fu generato). Per
@@ -165,6 +166,7 @@ export async function POST(request: Request) {
     groceryList = adattato.groceryList;
     budgetSuperato = adattato.budgetSuperato;
     nuoviConsumi = adattato.consumiDispensa;
+    ingredientiGiaPosseduti = risultato.ingredientiGiaPosseduti;
   } catch (err) {
     console.error("modificaPiano error:", err);
     return NextResponse.json(
@@ -202,6 +204,30 @@ export async function POST(request: Request) {
     );
   }
 
+  // "Ho già comprato X" (vedi ingredienti_gia_posseduti in claude.ts): non
+  // è un cambio di ricetta, spunta direttamente il prodotto nella lista
+  // della spesa — stesso meccanismo/tabella della spunta manuale in
+  // spesa/actions.ts, solo innescato dalla chat invece che da un tap.
+  // Il nome non arriva mai identico a quello in lista (l'utente dice
+  // "pollo", la lista ha "Petto di pollo"): prodottiCorrispondenti fa il
+  // confronto per sottostringa. Tollerante a spesa_stato non ancora
+  // creata sul database, stesso pattern già usato in spesa/page.tsx.
+  const prodottiSegnati: string[] = [];
+  for (const nomeDetto of ingredientiGiaPosseduti) {
+    const corrispondenti = prodottiCorrispondenti(nomeDetto, groceryList);
+    for (const prodotto of corrispondenti) {
+      try {
+        const { error } = await supabase
+          .from("spesa_stato")
+          .upsert({ weekly_plan_id: pianoAttuale.id, prodotto, acquistato: true }, { onConflict: "weekly_plan_id,prodotto" });
+        if (error) throw error;
+        prodottiSegnati.push(prodotto);
+      } catch (err) {
+        console.error("spesa_stato upsert error:", err);
+      }
+    }
+  }
+
   return NextResponse.json({
     modifica_applicata: true,
     settimana: pianoAttuale.settimana,
@@ -209,5 +235,6 @@ export async function POST(request: Request) {
     grocery_list: groceryList,
     budget_superato: budgetSuperato,
     budget_settimanale: profile.budget_settimanale,
+    prodotti_gia_posseduti_segnati: prodottiSegnati,
   });
 }
