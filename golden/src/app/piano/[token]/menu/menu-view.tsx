@@ -277,6 +277,7 @@ export function MenuView({
   const [modificando, setModificando] = useState(false);
   const [erroreModifica, setErroreModifica] = useState<string | null>(null);
   const [rifiutoModifica, setRifiutoModifica] = useState<string | null>(null);
+  const [confermaModifica, setConfermaModifica] = useState<string | null>(null);
   const [nutrienteInCorso, setNutrienteInCorso] = useState<string | null>(null);
   const [pastoInCorso, setPastoInCorso] = useState<string | null>(null);
   const [scambioInCorso, setScambioInCorso] = useState(false);
@@ -435,6 +436,7 @@ export function MenuView({
   async function applicaModifica(testo: string): Promise<boolean> {
     setErroreModifica(null);
     setRifiutoModifica(null);
+    setConfermaModifica(null);
 
     try {
       const res = await fetch("/api/piano/modifica", {
@@ -457,6 +459,10 @@ export function MenuView({
       setGiorni(data.giorni);
       setBudgetSuperato(Boolean(data.budget_superato));
       setBudgetStimato(data.grocery_list?.totale_stimato ?? null);
+      const prodottiSegnati: string[] = data.prodotti_gia_posseduti_segnati || [];
+      if (prodottiSegnati.length > 0) {
+        setConfermaModifica(`Segnato come già in casa nella lista della spesa: ${prodottiSegnati.join(", ")}.`);
+      }
       return true;
     } catch {
       setErroreModifica("Qualcosa è andato storto. Riprova.");
@@ -933,6 +939,7 @@ export function MenuView({
                 {rifiutoModifica && (
                   <div className="mt-2 bg-honey-soft px-3.5 py-2.5 text-sm text-ink">{rifiutoModifica}</div>
                 )}
+                {confermaModifica && <p className="mt-2 text-xs text-dark-fill-text/70">{confermaModifica}</p>}
                 <button
                   onClick={handleModifica}
                   disabled={!messaggio.trim() || azioneInCorso}
